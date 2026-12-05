@@ -1,11 +1,11 @@
 name: Sync upstream
 
-# 每小时把 jahen/frp（本 fork 的直接上游，含 android-support 分支）同步到本仓库
+# 每小时用 GitHub 官方 merge-upstream 接口把本 fork 的各分支与上游对齐
+# （服务端快进，不经过 git push，避免 GITHUB_TOKEN 无法修改 workflow 文件的限制）
 on:
   schedule:
     # 每小时检查一次（GitHub 定时任务不保证准点，可能延迟几分钟）
     - cron: "0 * * * *"
-  # 也可在 Actions 页面手动点一下立即运行
   workflow_dispatch:
 
 permissions:
@@ -18,38 +18,30 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    # 只在自己的 fork 上运行
     if: github.repository == '258692011/frp'
     steps:
-      - name: Checkout fork
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Sync branches from upstream
+      - name: Sync every upstream branch via merge-upstream API
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: "258692011/frp"
+          UPSTREAM: "jahen/frp"
         run: |
-          set -e
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream https://github.com/jahen/frp.git 2>/dev/null || true
-          git fetch upstream --prune --tags --force
-
-          # 逐个上游分支同步：已存在的本地分支用合并（保留本地提交），没有的直接创建
-          for b in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/upstream); do
-            if [ "$b" = "HEAD" ]; then continue; fi
-            if git show-ref --verify --quiet "refs/heads/$b"; then
-              echo "== 合并 upstream/$b =="
-              git checkout -q "$b"
-              if git merge --no-edit "upstream/$b"; then
-                git push origin "$b"
-              else
-                echo "::warning::分支 $b 合并冲突，已跳过（本地改动保留，需手工处理）"
-                git merge --abort || true
-              fi
-            else
-              echo "== 从上游创建分支 $b =="
-              git push origin "refs/remotes/upstream/$b:refs/heads/$b"
+          set -u
+          echo "获取上游分支列表: $UPSTREAM"
+          branches=$(curl -sSL -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$UPSTREAM/branches?per_page=100" | jq -r '.[].name')
+          echo "分支: $branches"
+          for b in $branches; do
+            echo "== 同步分支 $b =="
+            code=$(curl -sS -o /tmp/resp.json -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/merge-upstream" \
+              -d "{\"branch\":\"$b\"}")
+            echo "HTTP $code"; cat /tmp/resp.json; echo
+            if [ "$code" -ge 500 ]; then
+              echo "::error::服务端错误 $code"
+              exit 1
             fi
           done
-
-          git push origin --tags || true
