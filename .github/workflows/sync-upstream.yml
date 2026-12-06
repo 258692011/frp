@@ -39,9 +39,9 @@ jobs:
           # 逐个上游分支同步：本地已有分支用合并（保留本地提交），没有的直接创建
           for b in $(git for-each-ref --format='%(refname:strip=3)' refs/remotes/upstream); do
             if [ "$b" = "HEAD" ]; then continue; fi
-            if git show-ref --verify --quiet "refs/heads/$b"; then
-              echo "== 合并 upstream/$b =="
-              git checkout -q "$b"
+            if git show-ref --verify --quiet "refs/remotes/origin/$b"; then
+              echo "== 同步 upstream/$b 到 origin/$b =="
+              git checkout -B "$b" "origin/$b"
               if git merge --no-edit "upstream/$b"; then
                 git push origin "$b"
               else
