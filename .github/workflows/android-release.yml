@@ -224,6 +224,11 @@ jobs:
           cat > /tmp/release-notes.md <<EOF
           同步至 frp ${TAG}（fatedier/frp tag：${TAG}）。
 
+          上游发布地址：https://github.com/jahen/frp/releases/tag/${TAG}-android-support
+          官方发布地址：https://github.com/fatedier/frp/releases/tag/${TAG}
+          上游下载地址：https://github.com/jahen/frp/releases/download/${TAG}-android-support/frp.aar
+          上游下载地址：https://github.com/jahen/frp/releases/download/${TAG}-android-support/frp-sources.jar
+
           构建方式：
           请参考仓库中的 ANDROID_AAR_BUILD.md，安装 gomobile、Android SDK，执行：
           make -f Makefile.cross-compiles
